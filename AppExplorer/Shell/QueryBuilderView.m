@@ -109,6 +109,7 @@ static NSString *OneLine(NSString *s) {
     self.outline = [[SidebarOutlineView alloc] initWithFrame:NSMakeRect(0, 0, 200, 200)];
     NSTableColumn *col = [[NSTableColumn alloc] initWithIdentifier:@"query"];
     col.resizingMask = NSTableColumnAutoresizingMask;
+    col.width = 200;   // matches the outline's initial frame; autoresizing keeps it filling the panel
     col.editable = NO;
     col.dataCell = [[HighlightTextFieldCell alloc] initTextCell:@""];
     [self.outline addTableColumn:col];
@@ -334,10 +335,15 @@ static NSString *OneLine(NSString *s) {
 // MARK: Click
 
 -(void)outlineClicked:(id)sender {
+    // The second click of a double-click arrives here too; act once.
+    if (NSApp.currentEvent.clickCount > 1) return;
     NSInteger row = self.outline.clickedRow;
     if (row < 0) return;
     id item = [self.outline itemAtRow:row];
     if ([item isKindOfClass:[QBSection class]] || [item isKindOfClass:[QBCategory class]]) {
+        // A click on the disclosure triangle has already toggled it.
+        NSPoint p = [self.outline convertPoint:NSApp.currentEvent.locationInWindow fromView:nil];
+        if (NSPointInRect(p, [self.outline frameOfOutlineCellAtRow:row])) return;
         if ([self.outline isItemExpanded:item]) [self.outline collapseItem:item];
         else [self.outline expandItem:item];
         return;
@@ -368,10 +374,12 @@ static NSString *OneLine(NSString *s) {
     NSTextField *field = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 260, 24)];
     field.stringValue = initial ?: @"";
     alert.accessoryView = field;
+    [alert layout];
     alert.window.initialFirstResponder = field;
     [alert beginSheetModalForWindow:window completionHandler:^(NSModalResponse response) {
         if (response == NSAlertFirstButtonReturn) handler(field.stringValue);
     }];
+    [alert.window makeFirstResponder:field];
 }
 
 -(void)saveSoql:(NSString *)soql {
@@ -415,21 +423,34 @@ static NSString *OneLine(NSString *s) {
     }
 }
 
+// The list can change while a sheet is open (another window saves a query), so find the entry
+// by its name and text rather than trusting the index captured when the menu opened.
+static NSUInteger QBIndexOfSaved(NSString *name, NSString *soql) {
+    NSArray<SavedQuery *> *all = [SavedQueries all];
+    for (NSUInteger i = 0; i < all.count; i++) {
+        if ([all[i].name isEqualToString:name] && [all[i].soql isEqualToString:soql]) return i;
+    }
+    return NSNotFound;
+}
+
 -(void)renameSaved:(NSMenuItem *)sender {
     QBSavedLeaf *leaf = sender.representedObject;
-    NSUInteger index = leaf.index;
+    NSString *oldName = leaf.title ?: @"";
+    NSString *soql = leaf.soql ?: @"";
     [self askNameWithMessage:@"Rename query"
                         info:@"Enter a new name for this saved query."
-                     initial:leaf.title
+                     initial:oldName
                       button:@"Rename"
                      handler:^(NSString *name) {
-        [SavedQueries renameAtIndex:index to:name];
+        NSUInteger i = QBIndexOfSaved(oldName, soql);
+        if (i != NSNotFound) [SavedQueries renameAtIndex:i to:name];
     }];
 }
 
 -(void)deleteSaved:(NSMenuItem *)sender {
     QBSavedLeaf *leaf = sender.representedObject;
-    [SavedQueries removeAtIndex:leaf.index];
+    NSUInteger i = QBIndexOfSaved(leaf.title ?: @"", leaf.soql ?: @"");
+    if (i != NSNotFound) [SavedQueries removeAtIndex:i];
 }
 
 -(void)saveRecent:(NSMenuItem *)sender {

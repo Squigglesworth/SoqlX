@@ -23,7 +23,7 @@
 
 // The sidebar object tree: rounded accent-soft selection, row hover, compact styling.
 @interface SidebarOutlineView : NSOutlineView
-@property (readonly) NSInteger hoveredRow;
+@property (readonly) NSInteger hoveredRow;   // -1 when none
 // The tree look (row height, colours, selection); awakeFromNib applies it, views made in code call it.
--(void)applySidebarStyle;   // -1 when none
+-(void)applySidebarStyle;
 @end

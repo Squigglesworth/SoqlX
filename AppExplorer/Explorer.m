@@ -1314,16 +1314,13 @@ static NSString *const ShellItemOrgChip = @"sx.orgchip";
 }
 
 // The title bar's Query Builder and Details toggles share the right column: one or the other.
+// (observeValueForKeyPath: turns the other one off.)
 - (void)toggleRecentPanel:(id)sender {
-    BOOL show = !queryListController.windowVisible;
-    if (show) detailsController.windowVisible = NO;
-    queryListController.windowVisible = show;
+    queryListController.windowVisible = !queryListController.windowVisible;
 }
 
 - (void)toggleInspector:(id)sender {
-    BOOL show = !detailsController.windowVisible;
-    if (show) queryListController.windowVisible = NO;
-    detailsController.windowVisible = show;
+    detailsController.windowVisible = !detailsController.windowVisible;
 }
 
 // MARK:- Query Builder panel
@@ -1375,12 +1372,12 @@ static NSString *const ShellItemOrgChip = @"sx.orgchip";
     [self insertSnippet:proxy];
 }
 
-- (void)queryBuilder:(QueryBuilderView *)builder loadQuery:(NSString *)soql {
-    if (soql.length == 0) return;
+- (void)queryBuilder:(QueryBuilderView *)builder loadQuery:(NSString *)text {
+    if (text.length == 0) return;
     [self hideSettings];
     [soqlSchemaTabs selectTabViewItemWithIdentifier:soqlTabId];
-    [self setSoqlString:soql];
-    [myWindow makeFirstResponder:soql];
+    [self setSoqlString:text];
+    [myWindow makeFirstResponder:soql];   // the editor (soql is the text view ivar)
 }
 
 - (NSString *)currentQueryForQueryBuilder:(QueryBuilderView *)builder {
