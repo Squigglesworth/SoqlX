@@ -31,6 +31,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property (copy, nonatomic, nullable) NSString *label;    // org label or name
 @property (copy, nonatomic, nullable) NSString *detail;   // e.g. the my-domain host; shown in the tooltip
 @property (strong, nonatomic, nullable) NSColor *color;   // user colour, or nil for no dot
+// Empty space kept to the right of the pill, inside the view, so it clears the window edge.
+@property (assign, nonatomic) CGFloat trailingInset;
 
 // Sent on click with the chip as sender.
 @property (weak, nullable) id target;

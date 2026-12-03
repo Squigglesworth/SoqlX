@@ -48,6 +48,7 @@ static const float titleIconGap  = 6.0f;
 @implementation SObjectBox
 
 @synthesize view=view;
+@synthesize naturalWidth=naturalWidth;
 
 -(instancetype)initWithFrame:(NSRect)frame andView:(SchemaView *)v {
     self = [super init];
@@ -137,6 +138,17 @@ static const float titleIconGap  = 6.0f;
     plusWidget.visible = viewMode != vmAllFields;
     minusWidget.visible = viewMode != vmTitleOnly;
     [self recalcLayout];
+    [view boxDidChangeLayout:self];
+}
+
+-(void)setSharedWidth:(float)w {
+    if (_sharedWidth == w) return;
+    _sharedWidth = w;
+    [self recalcLayout];
+}
+
+-(BOOL)isPointerOnWidget {
+    return [plusWidget state] != pmOutside || [minusWidget state] != pmOutside;
 }
 
 - (NSColor *)color {
@@ -245,6 +257,8 @@ static const float titleIconGap  = 6.0f;
         newHeight += fieldSz.height;
     }
     newHeight += titleTextSz.height + borderWidth *4;
+    naturalWidth = newWidth;
+    newWidth = MAX(newWidth, self.sharedWidth);
     // recalc frame posn, leaving it centered where it used to be.
     origin.x -= (newWidth - size.width) /2;
     origin.y -= (newHeight - size.height) /2;

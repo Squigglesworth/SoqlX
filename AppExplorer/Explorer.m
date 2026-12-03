@@ -800,6 +800,8 @@ static NSString *KEYPATH_WINDOW_VISIBLE = @"windowVisible";
     rail.action = @selector(selectViewFromRail:);
     rail.selectedTag = [self railTagForTabIdentifier:soqlSchemaTabs.selectedTabViewItem.identifier];
 
+    // The toolbar puts the last item close to the window edge; match the gap above the chip.
+    shell.orgChip.trailingInset = SXSpace2;
     shell.orgChip.target = self;
     shell.orgChip.action = @selector(showOrgSettings:);
     shell.recentToggle.target = self;
@@ -813,11 +815,43 @@ static NSString *KEYPATH_WINDOW_VISIBLE = @"windowVisible";
     [self installQueryChrome];
     [self installSidebarChrome];
     [self installVersionLink];
+    [self installApexChrome];
 
     __weak Explorer *weakSelf = self;
     apexController.executionBlockedReason = ^NSString *{
         return weakSelf.writesAllowed ? nil : @"This org is read-only in Settings, so anonymous Apex can't run against it.";
     };
+}
+
+// MARK:- Apex chrome
+
+-(NSButton *)findButtonWithAction:(SEL)action in:(NSView *)v {
+    for (NSView *sub in v.subviews) {
+        if ([sub isKindOfClass:[NSButton class]] && ((NSButton *)sub).action == action) return (NSButton *)sub;
+        NSButton *b = [self findButtonWithAction:action in:sub];
+        if (b != nil) return b;
+    }
+    return nil;
+}
+
+// Execute follows the same rules as Run: the one mustard button in its view, standard height,
+// ⌘↩, right-aligned where the old square button sat.
+- (void)installApexChrome {
+    NSButton *execute = nil;
+    for (NSTabViewItem *item in soqlSchemaTabs.tabViewItems) {
+        execute = [self findButtonWithAction:@selector(executeApex:) in:item.view];
+        if (execute != nil) break;
+    }
+    if (execute == nil) return;
+    NSRect old = execute.frame;
+    [SXControls stylePrimaryButton:execute];
+    execute.keyEquivalent = @"\r";
+    execute.keyEquivalentModifierMask = NSEventModifierFlagCommand;
+    execute.toolTip = @"Execute the anonymous Apex (⌘↩)";
+    [execute sizeToFit];
+    NSSize sz = execute.frame.size;
+    sz.width = MAX(sz.width, 88);
+    execute.frame = NSMakeRect(NSMaxX(old) - sz.width, round(NSMidY(old) - sz.height / 2), sz.width, sz.height);
 }
 
 // MARK:- Status band version link

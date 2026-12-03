@@ -103,6 +103,14 @@ static const void *kSXVariantKey = &kSXVariantKey;
     return b;
 }
 
++(void)stylePrimaryButton:(NSButton *)button {
+    objc_setAssociatedObject(button, kSXVariantKey, @(SXButtonVariantPrimary), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    button.controlSize = NSControlSizeRegular;
+    button.bezelStyle = NSBezelStyleRounded;
+    button.bezelColor = [SXTokens accent];
+    [self setTitle:button.title onButton:button];
+}
+
 +(NSButton *)primaryButtonWithTitle:(NSString *)title target:(id)target action:(SEL)action {
     return [self buttonWithVariant:SXButtonVariantPrimary title:title target:target action:action];
 }

@@ -55,4 +55,7 @@
 // Re-registers the hover tooltips (field & object documentation) for all the boxes
 // on the next pass through the run loop. Safe to call repeatedly.
 - (void)scheduleFieldToolTipUpdate;
+
+// Called by a box after its + or - changed its size.
+- (void)boxDidChangeLayout:(SObjectBox *)box;
 @end

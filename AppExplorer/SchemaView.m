@@ -34,6 +34,11 @@
 - (NSArray *)childSObjectsSkipping:(NSArray *)toSkip;
 @property (readonly, copy) NSArray *foreignKeySObjects;
 - (NSArray *)createSObjectBoxes:(NSArray *)sobjects withColor:(NSColor *)aColor;
+@property (strong) SObjectBox *dragBox;       // box under the pointer at mouse down
+@property (assign) NSPoint dragStart;
+@property (assign) NSPoint dragBoxOrigin;
+@property (assign) BOOL dragging;
+@property (assign) BOOL settingUpBoxes;       // suppresses per-box relayout while a graph is built
 @end
 
 
@@ -214,9 +219,67 @@
 }
 
 // NSView
+// Resizing the window or the sidebar keeps the arrangement (including boxes the user dragged) and
+// slides it so it stays centred; the arcs are only laid out when a new object is shown.
 - (void)resizeWithOldSuperviewSize:(NSSize)oldBoundsSize {
-    [super resizeWithOldSuperviewSize:oldBoundsSize];
-    [self layoutBoxes];
+    NSSize before = self.frame.size;
+    NSSize visible = self.superview.frame.size;
+    if (centralBox.sobject == nil) {
+        [self setFrameSize:visible];
+        return;
+    }
+    NSSize after = NSMakeSize(visible.width, MAX(visible.height, before.height));
+    [self setFrameSize:after];
+    CGFloat dx = (after.width - before.width) / 2;
+    CGFloat dy = (after.height - before.height) / 2;
+    if (dx != 0 || dy != 0) {
+        for (SObjectBox *b in [self allBoxes]) {
+            b.origin = NSMakePoint(b.origin.x + dx, b.origin.y + dy);
+        }
+    }
+    [self fitFrameToBoxes];
+}
+
+- (NSArray<SObjectBox *> *)allBoxes {
+    NSMutableArray *all = [NSMutableArray arrayWithObject:centralBox];
+    if (foreignKeys) [all addObjectsFromArray:foreignKeys];
+    if (children) [all addObjectsFromArray:children];
+    return all;
+}
+
+// Every box as wide as the widest one needs (titles and any fields showing).
+- (void)equalizeBoxWidths {
+    float widest = 0;
+    for (SObjectBox *b in [self allBoxes]) widest = MAX(widest, b.naturalWidth);
+    for (SObjectBox *b in [self allBoxes]) b.sharedWidth = widest;
+}
+
+// Grows the view (and, when a box went below or left of zero, slides everything back) so every
+// box can be scrolled to.
+- (void)fitFrameToBoxes {
+    static const CGFloat margin = 12;
+    NSRect all = NSZeroRect;
+    for (SObjectBox *b in [self allBoxes]) all = NSIsEmptyRect(all) ? b.bounds : NSUnionRect(all, b.bounds);
+    if (NSIsEmptyRect(all)) return;
+    CGFloat shiftX = NSMinX(all) < margin ? margin - NSMinX(all) : 0;
+    CGFloat shiftY = NSMinY(all) < margin ? margin - NSMinY(all) : 0;
+    if (shiftX != 0 || shiftY != 0) {
+        for (SObjectBox *b in [self allBoxes]) b.origin = NSMakePoint(b.origin.x + shiftX, b.origin.y + shiftY);
+        all = NSOffsetRect(all, shiftX, shiftY);
+    }
+    NSSize visible = self.superview.frame.size;
+    NSSize want = NSMakeSize(MAX(visible.width, NSMaxX(all) + margin), MAX(visible.height, NSMaxY(all) + margin));
+    if (!NSEqualSizes(want, self.frame.size)) [self setFrameSize:want];
+    [self scheduleFieldToolTipUpdate];
+    [self setNeedsDisplay:YES];
+}
+
+- (void)boxDidChangeLayout:(SObjectBox *)box {
+    if (self.settingUpBoxes || centralBox == nil) return;
+    [self equalizeBoxWidths];
+    [self fitFrameToBoxes];
+    // The main box grows around its centre; keep its title bar (and its + and -) on screen.
+    if (box == centralBox) [self scrollRectToVisible:NSInsetRect(centralBox.titleRect, -8, -8)];
 }
 
 typedef enum ArcPositionStyle {
@@ -396,13 +459,17 @@ static const float minSpacerSize = 5.0f;
 }
 
 -(void)setCentralSObjectImpl:(ZKDescribeSObject *)s {
+    self.settingUpBoxes = YES;
     centralBox.sobject = s;
     centralBox.iconProvider = describes;
     relatedBoxes = [[NSMutableDictionary alloc] init];
     NSArray *fkSObjects = [self foreignKeySObjects];
     foreignKeys = [self createSObjectBoxes:fkSObjects withColor:foreignKeyColor];
     children = [self createSObjectBoxes:[self childSObjectsSkipping:fkSObjects] withColor:childRelColor];
+    self.settingUpBoxes = NO;
+    [self equalizeBoxWidths];
     [self layoutBoxes];
+    [self fitFrameToBoxes];
 }
 
 - (void)setCentralSObject:(ZKDescribeSObject *)s {
@@ -459,15 +526,51 @@ static const float minSpacerSize = 5.0f;
     return NO;
 }
 
+// The topmost box under a point (children are drawn last, the main box first).
+- (SObjectBox *)topBoxAtPoint:(NSPoint)p {
+    for (SObjectBox *b in [[self allBoxes] reverseObjectEnumerator]) {
+        if (NSPointInRect(p, b.bounds)) return b;
+    }
+    return nil;
+}
+
 - (void)mouseDown:(NSEvent *)event {
+    NSPoint p = [self convertPoint:event.locationInWindow fromView:nil];
+    SObjectBox *hit = [self topBoxAtPoint:p];
+    self.dragging = NO;
+    self.dragBox = (event.clickCount == 1 && hit != nil && !hit.isPointerOnWidget) ? hit : nil;
+    self.dragStart = p;
+    self.dragBoxOrigin = hit.origin;
     if ([centralBox isHighlighted])
         [centralBox mouseDown:event];
     else if (![self delegateMouseDown:children withEvent:event])
         [self delegateMouseDown:foreignKeys withEvent:event];
 }
 
+// Boxes move only when dragged; a press without movement is still a click.
+- (void)mouseDragged:(NSEvent *)event {
+    SObjectBox *box = self.dragBox;
+    if (box == nil) return;
+    NSPoint p = [self convertPoint:event.locationInWindow fromView:nil];
+    CGFloat dx = p.x - self.dragStart.x, dy = p.y - self.dragStart.y;
+    if (!self.dragging && hypot(dx, dy) < 3) return;
+    if (!self.dragging) [[NSCursor closedHandCursor] push];
+    self.dragging = YES;
+    box.origin = NSMakePoint(self.dragBoxOrigin.x + dx, self.dragBoxOrigin.y + dy);
+    [self autoscroll:event];
+    [self setNeedsDisplay:YES];
+}
+
 -(void)mouseUp:(NSEvent *)event {
-    if ([centralBox isHighlighted]) 
+    if (self.dragging) {
+        [NSCursor pop];
+        self.dragging = NO;
+        self.dragBox = nil;
+        [self fitFrameToBoxes];
+        return;
+    }
+    self.dragBox = nil;
+    if ([centralBox isHighlighted])
         [centralBox mouseUp:event];
     else if (![self delegateMouseUp:children withEvent:event])
         [self delegateMouseUp:foreignKeys withEvent:event];

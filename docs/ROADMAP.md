@@ -39,7 +39,8 @@ The SOQL engine (parser, tokenizer, completions) is not changed by this work.
 ## Backlog
 
 - Apex view and LogViewer per the design system.
-- Schema rebuild: focus + filter chips, no dragging, one hop at a time.
+- Schema rebuild: focus + filter chips, one hop at a time. (Dec 2026: boxes can be dragged;
+  they keep their place on resize and only move when dragged. All boxes share one width.)
 - Single-window org switcher from the OrgChip.
 - Six `QueryResultTableTest` failures on macOS 27 (column widths; diagnostics in the test).
 - Release plumbing: own bundle identifier, Sparkle 2 feed and EdDSA keys, Apple Developer

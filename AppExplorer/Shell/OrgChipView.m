@@ -91,14 +91,21 @@ static const CGFloat kMarkSize = 10.0;
     if (self.color) {
         w += SXSpace1 + kMarkSize;
     }
-    w += SXSpace2;
+    w += SXSpace2 + self.trailingInset;
     return NSMakeSize(w, SXControlSM);
+}
+
+-(void)setTrailingInset:(CGFloat)inset {
+    _trailingInset = inset;
+    [self invalidateIntrinsicContentSize];
+    [self setNeedsDisplay:YES];
 }
 
 // MARK: Drawing
 
 -(void)drawChip {
     NSRect bounds = self.bounds;
+    bounds.size.width = MAX(0, bounds.size.width - self.trailingInset);
     CGFloat h = NSHeight(bounds);
 
     NSColor *accent;

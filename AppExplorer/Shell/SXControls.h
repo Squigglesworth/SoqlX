@@ -35,7 +35,9 @@ NS_ASSUME_NONNULL_BEGIN
 +(NSButton *)ghostButtonWithTitle:(NSString *)title target:(nullable id)target action:(nullable SEL)action;     // borderless, ink-muted
 +(NSButton *)checkboxWithTitle:(NSString *)title target:(nullable id)target action:(nullable SEL)action;
 +(NSTextField *)labelWithString:(NSString *)s font:(NSFont *)f color:(NSColor *)c;
-+(void)setTitle:(NSString *)title onButton:(NSButton *)button;   // re-applies the variant's attributed title
++(void)setTitle:(NSString *)title onButton:(NSButton *)button;
+// Gives a button that came from a nib the primary (mustard) look, keeping its title and action.
++(void)stylePrimaryButton:(NSButton *)button;   // re-applies the variant's attributed title
 
 @end
 

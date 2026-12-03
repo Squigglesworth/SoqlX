@@ -69,6 +69,13 @@
 
 -(void)resetTrackingRect;
 
+// Width the box needs for its own title and fields; the schema view makes every box as wide as
+// the widest by setting sharedWidth, which recalculates the layout when it changes.
+@property (readonly) float naturalWidth;
+@property (assign, nonatomic) float sharedWidth;
+// YES while the pointer is over the box's + or - control, so a press there isn't a drag.
+@property (readonly) BOOL isPointerOnWidget;
+
 -(void)drawRect:(NSRect)rect;
 -(void)mouseDown:(NSEvent *)event;
 -(void)mouseUp:(NSEvent *)event;
