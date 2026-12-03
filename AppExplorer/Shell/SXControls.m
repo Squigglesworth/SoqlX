@@ -108,7 +108,10 @@ static const void *kSXVariantKey = &kSXVariantKey;
     button.controlSize = NSControlSizeRegular;
     button.bezelStyle = NSBezelStyleRounded;
     button.bezelColor = [SXTokens accent];
-    [self setTitle:button.title onButton:button];
+    // Nib buttons are often still disabled here (enabled comes from a binding later), so use the
+    // enabled colour rather than baking in the disabled one.
+    button.attributedTitle = [self centredTitle:button.title color:[SXTokens onAccent]];
+    [button sizeToFit];
 }
 
 +(NSButton *)primaryButtonWithTitle:(NSString *)title target:(id)target action:(SEL)action {

@@ -75,13 +75,11 @@ static const float titleIconGap  = 6.0f;
     plusWidget = [[PlusMinusWidget alloc] initWithFrame:NSMakeRect(ppos.x, ppos.y, plusMinusSize, plusMinusSize) view:view andStyle:pmPlusButton];
     __weak SObjectBox *selfWeak = self;
     plusWidget.clickedBlock = ^() {
-        selfWeak.viewMode = selfWeak.viewMode+1;
-        [selfWeak.view layoutBoxes];
+        selfWeak.viewMode = selfWeak.viewMode+1;   // the view refits itself in boxDidChangeLayout:
     };
     minusWidget = [[PlusMinusWidget alloc] initWithFrame:NSMakeRect(mpos.x, mpos.y, plusMinusSize, plusMinusSize) view:view andStyle:pmMinusButton];
     minusWidget.clickedBlock = ^() {
         selfWeak.viewMode = selfWeak.viewMode-1;
-        [selfWeak.view layoutBoxes];
     };
     [self setTrackingRect];
     self.viewMode = vmImportantFields;
@@ -148,7 +146,8 @@ static const float titleIconGap  = 6.0f;
 }
 
 -(BOOL)isPointerOnWidget {
-    return [plusWidget state] != pmOutside || [minusWidget state] != pmOutside;
+    return (plusWidget.visible && [plusWidget state] != pmOutside) ||
+           (minusWidget.visible && [minusWidget state] != pmOutside);
 }
 
 - (NSColor *)color {

@@ -201,7 +201,9 @@ static const CGFloat kMarkSize = 10.0;
 
 -(void)mouseUp:(NSEvent *)event {
     NSPoint p = [self convertPoint:event.locationInWindow fromView:nil];
-    if (NSPointInRect(p, self.bounds) && self.action) {
+    NSRect hit = self.bounds;
+    hit.size.width = MAX(0, hit.size.width - self.trailingInset);
+    if (NSPointInRect(p, hit) && self.action) {
         [NSApp sendAction:self.action to:self.target from:self];
     }
 }

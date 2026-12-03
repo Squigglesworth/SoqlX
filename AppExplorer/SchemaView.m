@@ -222,16 +222,14 @@
 // Resizing the window or the sidebar keeps the arrangement (including boxes the user dragged) and
 // slides it so it stays centred; the arcs are only laid out when a new object is shown.
 - (void)resizeWithOldSuperviewSize:(NSSize)oldBoundsSize {
-    NSSize before = self.frame.size;
     NSSize visible = self.superview.frame.size;
     if (centralBox.sobject == nil) {
         [self setFrameSize:visible];
         return;
     }
-    NSSize after = NSMakeSize(visible.width, MAX(visible.height, before.height));
-    [self setFrameSize:after];
-    CGFloat dx = (after.width - before.width) / 2;
-    CGFloat dy = (after.height - before.height) / 2;
+    // Slide by half of what the visible area changed by; fitFrameToBoxes then sizes the canvas.
+    CGFloat dx = (visible.width - oldBoundsSize.width) / 2;
+    CGFloat dy = (visible.height - oldBoundsSize.height) / 2;
     if (dx != 0 || dy != 0) {
         for (SObjectBox *b in [self allBoxes]) {
             b.origin = NSMakePoint(b.origin.x + dx, b.origin.y + dy);
@@ -528,6 +526,7 @@ static const float minSpacerSize = 5.0f;
 
 // The topmost box under a point (children are drawn last, the main box first).
 - (SObjectBox *)topBoxAtPoint:(NSPoint)p {
+    if (centralBox.sobject == nil) return nil;   // nothing is drawn yet
     for (SObjectBox *b in [[self allBoxes] reverseObjectEnumerator]) {
         if (NSPointInRect(p, b.bounds)) return b;
     }
