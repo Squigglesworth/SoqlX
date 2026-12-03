@@ -60,7 +60,7 @@ static const void *kBaseFontKey = &kBaseFontKey;
     aValue.onChange = ^void(DetailDataSource*ds) {
         [self->detailsTable reloadData];
     };
-    self.inspectorHost.inspectorTitle.stringValue = self.title ?: @"";
+    if (self.windowVisible) self.inspectorHost.inspectorTitle.stringValue = self.title ?: @"";
 }
 
 - (void)setIcon:(NSImage *)image {
@@ -94,8 +94,11 @@ static const void *kBaseFontKey = &kBaseFontKey;
     detailsTable.allowsExpansionToolTips = YES;
     [detailsTable sizeLastColumnToFit];
     self.inspectorHost = shell;
-    shell.inspectorTitle.stringValue = self.title ?: @"";
-    [shell setInspectorVisible:self.windowVisible animated:NO];
+    // Which panel the column shows (Details or Query Builder) is up to the Explorer.
+}
+
+-(NSView *)inspectorContentView {
+    return detailsTable.enclosingScrollView;
 }
 
 -(void)setWindowVisible:(BOOL)windowVisible updateWindow:(BOOL)updateWindow {
@@ -103,10 +106,8 @@ static const void *kBaseFontKey = &kBaseFontKey;
         [super setWindowVisible:windowVisible updateWindow:updateWindow];
         return;
     }
+    // Docked: the Explorer watches windowVisible and shows or hides the column.
     [super setWindowVisible:windowVisible updateWindow:NO];
-    if (updateWindow) {
-        [self.inspectorHost setInspectorVisible:windowVisible animated:YES];
-    }
 }
 
 - (IBAction) copy:(id)sender {

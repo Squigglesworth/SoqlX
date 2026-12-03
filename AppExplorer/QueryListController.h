@@ -32,4 +32,14 @@
 
 -(void)addQuery:(NSString *)soql;
 
+// Posted (object: the controller) whenever the recent list changes or is loaded for a user.
+extern NSString *const QueryListDidChangeNotification;
+
+// YES once the list is shown in the window's Query Builder panel: the floating panel never opens,
+// and windowVisible just records whether the Query Builder is showing.
+@property (assign) BOOL docked;
+
+// Newest first.
+-(NSArray<NSString *> *)recentQueries;
+
 @end

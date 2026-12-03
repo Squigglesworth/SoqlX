@@ -23,6 +23,7 @@
 
 static NSString *RECENT_QUERIES = @"recentQueries";
 static NSString *RECENT_SHOWN = @"recentQueriesVisible";
+NSString *const QueryListDidChangeNotification = @"QueryListDidChangeNotification";
 
 @implementation QueryListController
 
@@ -44,7 +45,20 @@ static NSString *RECENT_SHOWN = @"recentQueriesVisible";
             [q addObject:i.text];
             
         [[NSUserDefaults standardUserDefaults] setObject:q forKey:[self prefName:RECENT_QUERIES]];
+        [[NSNotificationCenter defaultCenter] postNotificationName:QueryListDidChangeNotification object:self];
     }
+}
+
+-(NSArray<NSString *> *)recentQueries {
+    NSMutableArray *q = [NSMutableArray arrayWithCapacity:[view items].count];
+    for (QueryTextListViewItem *i in [view items]) {
+        if (i.text.length > 0) [q addObject:i.text];
+    }
+    return q;
+}
+
+-(void)setWindowVisible:(BOOL)windowVisible updateWindow:(BOOL)updateWindow {
+    [super setWindowVisible:windowVisible updateWindow:(self.docked ? NO : updateWindow)];
 }
 
 -(void)setDelegate:(id<QueryTextListViewDelegate>)delegate {
@@ -68,6 +82,7 @@ static NSString *RECENT_SHOWN = @"recentQueriesVisible";
     }
     if (saved != nil)
         [view setInitialItems:saved];
+    [[NSNotificationCenter defaultCenter] postNotificationName:QueryListDidChangeNotification object:self];
 }
     
 -(void)onPrefsPrefixSet:(NSString *)pp {

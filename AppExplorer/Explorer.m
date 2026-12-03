@@ -49,6 +49,7 @@
 #import "RecentObjects.h"
 #import "Shell/SettingsPageView.h"
 #import "Shell/ApiMeterView.h"
+#import "Shell/QueryBuilderView.h"
 #import "SettingsController.h"
 #import "SettingsContent.h"
 
@@ -113,6 +114,10 @@ static NSString *KEYPATH_WINDOW_VISIBLE = @"windowVisible";
 @property (strong) ZKLoginController *loginController;
 @end
 
+
+@interface Explorer () <QueryBuilderDelegate>
+@property (strong) QueryBuilderView *queryBuilder;
+@end
 
 @implementation Explorer
 
@@ -810,6 +815,7 @@ static NSString *KEYPATH_WINDOW_VISIBLE = @"windowVisible";
     shell.detailsToggle.action = @selector(toggleInspector:);
 
     [detailsController dockInInspector:shell];
+    [self installQueryBuilder];
     [self updatePanelToggles];
     [self updateOrgChip];
     [self installQueryChrome];
@@ -1215,7 +1221,7 @@ static NSString *const ShellItemOrgChip = @"sx.orgchip";
     if ([identifier isEqualToString:ShellItemProduct]) {
         view = self.shell.productLabel;  label = @"SoqlX Rebooted";
     } else if ([identifier isEqualToString:ShellItemRecent]) {
-        view = self.shell.recentToggle;  label = @"Recent";
+        view = self.shell.recentToggle;  label = @"Query Builder";
     } else if ([identifier isEqualToString:ShellItemDetails]) {
         view = self.shell.detailsToggle; label = @"Details";
     } else if ([identifier isEqualToString:ShellItemOrgChip]) {
@@ -1307,12 +1313,82 @@ static NSString *const ShellItemOrgChip = @"sx.orgchip";
     [self updateOrgChip];
 }
 
+// The title bar's Query Builder and Details toggles share the right column: one or the other.
 - (void)toggleRecentPanel:(id)sender {
-    queryListController.windowVisible = !queryListController.windowVisible;
+    BOOL show = !queryListController.windowVisible;
+    if (show) detailsController.windowVisible = NO;
+    queryListController.windowVisible = show;
 }
 
 - (void)toggleInspector:(id)sender {
-    detailsController.windowVisible = !detailsController.windowVisible;
+    BOOL show = !detailsController.windowVisible;
+    if (show) queryListController.windowVisible = NO;
+    detailsController.windowVisible = show;
+}
+
+// MARK:- Query Builder panel
+
+- (void)installQueryBuilder {
+    if (self.queryBuilder != nil || self.shell == nil) return;
+    queryListController.docked = YES;
+    QueryBuilderView *qb = [[QueryBuilderView alloc] initWithFrame:NSZeroRect];
+    qb.translatesAutoresizingMaskIntoConstraints = NO;
+    qb.delegate = self;
+    qb.hidden = YES;
+    NSView *container = self.shell.inspectorContainer;
+    [container addSubview:qb];
+    [NSLayoutConstraint activateConstraints:@[
+        [qb.leadingAnchor constraintEqualToAnchor:container.leadingAnchor],
+        [qb.trailingAnchor constraintEqualToAnchor:container.trailingAnchor],
+        [qb.topAnchor constraintEqualToAnchor:container.topAnchor],
+        [qb.bottomAnchor constraintEqualToAnchor:container.bottomAnchor],
+    ]];
+    self.queryBuilder = qb;
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(recentQueriesChanged:)
+                                                 name:QueryListDidChangeNotification object:queryListController];
+    [self updateInspectorPanel];
+}
+
+- (void)recentQueriesChanged:(NSNotification *)n {
+    if (!self.queryBuilder.hidden) [self.queryBuilder reload];
+}
+
+// Shows whichever panel is on (Details wins if both somehow are) and opens or closes the column.
+- (void)updateInspectorPanel {
+    if (self.shell == nil) return;
+    BOOL details = detailsController.windowVisible;
+    BOOL builder = !details && queryListController.windowVisible;
+    [detailsController inspectorContentView].hidden = !details;
+    BOOL builderWasHidden = self.queryBuilder.hidden;
+    self.queryBuilder.hidden = !builder;
+    if (builder && builderWasHidden) [self.queryBuilder reload];
+    self.shell.inspectorTitle.stringValue = details ? (detailsController.title ?: @"Details")
+                                          : builder ? @"Query Builder" : @"";
+    [self.shell setInspectorVisible:(details || builder) animated:YES];
+    [self updatePanelToggles];
+}
+
+- (void)queryBuilder:(QueryBuilderView *)builder insertSnippet:(SoqlSnippet *)snippet {
+    // insertSnippet: takes the snippet from the sender's representedObject, as from the menu.
+    NSMenuItem *proxy = [[NSMenuItem alloc] initWithTitle:@"" action:nil keyEquivalent:@""];
+    proxy.representedObject = snippet;
+    [self insertSnippet:proxy];
+}
+
+- (void)queryBuilder:(QueryBuilderView *)builder loadQuery:(NSString *)soql {
+    if (soql.length == 0) return;
+    [self hideSettings];
+    [soqlSchemaTabs selectTabViewItemWithIdentifier:soqlTabId];
+    [self setSoqlString:soql];
+    [myWindow makeFirstResponder:soql];
+}
+
+- (NSString *)currentQueryForQueryBuilder:(QueryBuilderView *)builder {
+    return [self soqlString] ?: @"";
+}
+
+- (NSArray<NSString *> *)recentQueriesForQueryBuilder:(QueryBuilderView *)builder {
+    return [queryListController recentQueries];
 }
 
 - (void)updatePanelToggles {
@@ -1560,11 +1636,15 @@ static NSString *const ShellItemOrgChip = @"sx.orgchip";
 
 - (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
     if (object == detailsController) {
-        [self.detailsRecentSelector setSelected:[change[NSKeyValueChangeNewKey] boolValue] forSegment:0];
-        [self updatePanelToggles];
+        BOOL on = [change[NSKeyValueChangeNewKey] boolValue];
+        [self.detailsRecentSelector setSelected:on forSegment:0];
+        if (on && queryListController.windowVisible) queryListController.windowVisible = NO;
+        [self updateInspectorPanel];
     } else if (object == queryListController) {
-        [self.detailsRecentSelector setSelected:[change[NSKeyValueChangeNewKey] boolValue] forSegment:1];
-        [self updatePanelToggles];
+        BOOL on = [change[NSKeyValueChangeNewKey] boolValue];
+        [self.detailsRecentSelector setSelected:on forSegment:1];
+        if (on && detailsController.windowVisible) detailsController.windowVisible = NO;
+        [self updateInspectorPanel];
     } else if (object == [NSUserDefaults standardUserDefaults]) {
         [self colorize];
     } else if (context == kQueryChromeContext) {

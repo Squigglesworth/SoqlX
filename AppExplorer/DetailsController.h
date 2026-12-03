@@ -40,5 +40,7 @@
 @property (weak, nonatomic) ShellView *inspectorHost;
 // Re-reads the text size from Settings, scaling the nib's fonts and row height.
 - (void)applyTextScale;
+// The details table's scroll view, once docked.
+- (NSView *)inspectorContentView;
 
 @end

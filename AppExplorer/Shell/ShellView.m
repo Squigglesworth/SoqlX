@@ -98,6 +98,7 @@ static const CGFloat kWorkAreaMinWidth = 420.0;
     b.imagePosition = NSImageLeading;
     b.contentTintColor = [SXTokens inkMuted];
     NSImage *img = [NSImage imageNamed:imageName];
+    if (img == nil) img = [NSImage imageWithSystemSymbolName:imageName accessibilityDescription:title];
     if (img != nil) {
         img.template = YES;
         b.image = img;
@@ -120,7 +121,7 @@ static const CGFloat kWorkAreaMinWidth = 420.0;
     _productLabel.font = [SXTokens bodyStrong];
     _productLabel.textColor = [SXTokens ink];
     [_productLabel sizeToFit];
-    _recentToggle = [self toolbarButtonWithTitle:@"Recent" imageName:@"icon.history"];
+    _recentToggle = [self toolbarButtonWithTitle:@"Query Builder" imageName:@"list.bullet.rectangle"];
     _detailsToggle = [self toolbarButtonWithTitle:@"Details" imageName:@"icon.panel-right"];
     _orgChip = [[OrgChipView alloc] initWithFrame:NSMakeRect(0, 0, 120, SXControlSM)];
     _orgChip.translatesAutoresizingMaskIntoConstraints = YES;   // sized by the toolbar from intrinsicContentSize

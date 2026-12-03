@@ -43,6 +43,10 @@
 
 -(void)awakeFromNib {
     [super awakeFromNib];
+    [self applySidebarStyle];
+}
+
+-(void)applySidebarStyle {
     self.style = NSTableViewStyleFullWidth;
     self.selectionHighlightStyle = NSTableViewSelectionHighlightStyleRegular;
     self.backgroundColor = [SXTokens surface];
