@@ -93,6 +93,11 @@ static NSString *schemaTabId = @"schema";
 static NSString *apexTabId = @"Apex";
 
 static CGFloat MIN_PANE_SIZE = 128.0f;
+// Title bar (toolbar) items and the right panel tab memory.
+static NSString *const ShellItemProduct = @"sx.product";
+static NSString *const ShellItemPanel   = @"sx.panel";
+static NSString *const kInspectorTabDefault = @"InspectorTab";   // last tab shown: 0 Query Builder, 1 Details
+static NSString *const ShellItemOrgChip = @"sx.orgchip";
 static NSString *KEYPATH_WINDOW_VISIBLE = @"windowVisible";
 
 @interface Explorer ()
@@ -786,6 +791,12 @@ static NSString *KEYPATH_WINDOW_VISIBLE = @"windowVisible";
     toolbar.displayMode = NSToolbarDisplayModeIconOnly;
     toolbar.allowsUserCustomization = NO;
     toolbar.showsBaselineSeparator = NO;
+    // The org chip sits in the middle of the title bar.
+    if (@available(macOS 13.0, *)) {
+        toolbar.centeredItemIdentifiers = [NSSet setWithObject:ShellItemOrgChip];
+    } else {
+        toolbar.centeredItemIdentifier = ShellItemOrgChip;
+    }
     myWindow.toolbar = toolbar;
     myWindow.toolbarStyle = NSWindowToolbarStyleUnified;
 
@@ -805,14 +816,12 @@ static NSString *KEYPATH_WINDOW_VISIBLE = @"windowVisible";
     rail.action = @selector(selectViewFromRail:);
     rail.selectedTag = [self railTagForTabIdentifier:soqlSchemaTabs.selectedTabViewItem.identifier];
 
-    // The toolbar puts the last item close to the window edge; match the gap above the chip.
-    shell.orgChip.trailingInset = SXSpace2;
     shell.orgChip.target = self;
     shell.orgChip.action = @selector(showOrgSettings:);
-    shell.recentToggle.target = self;
-    shell.recentToggle.action = @selector(toggleRecentPanel:);
-    shell.detailsToggle.target = self;
-    shell.detailsToggle.action = @selector(toggleInspector:);
+    shell.panelToggle.target = self;
+    shell.panelToggle.action = @selector(togglePanel:);
+    shell.inspectorTabs.target = self;
+    shell.inspectorTabs.action = @selector(inspectorTabChanged:);
 
     [detailsController dockInInspector:shell];
     [self installQueryBuilder];
@@ -1201,14 +1210,10 @@ typedef NS_ENUM(NSInteger, SidebarFilterTag) {
 
 // MARK: NSToolbarDelegate
 
-static NSString *const ShellItemProduct = @"sx.product";
-static NSString *const ShellItemRecent  = @"sx.recent";
-static NSString *const ShellItemDetails = @"sx.details";
-static NSString *const ShellItemOrgChip = @"sx.orgchip";
 
 - (NSArray<NSToolbarItemIdentifier> *)toolbarDefaultItemIdentifiers:(NSToolbar *)toolbar {
-    return @[ShellItemProduct, NSToolbarFlexibleSpaceItemIdentifier, ShellItemRecent, ShellItemDetails,
-             NSToolbarFlexibleSpaceItemIdentifier, ShellItemOrgChip];
+    return @[ShellItemProduct, NSToolbarFlexibleSpaceItemIdentifier, ShellItemOrgChip,
+             NSToolbarFlexibleSpaceItemIdentifier, ShellItemPanel];
 }
 
 - (NSArray<NSToolbarItemIdentifier> *)toolbarAllowedItemIdentifiers:(NSToolbar *)toolbar {
@@ -1220,10 +1225,8 @@ static NSString *const ShellItemOrgChip = @"sx.orgchip";
     NSString *label = @"";
     if ([identifier isEqualToString:ShellItemProduct]) {
         view = self.shell.productLabel;  label = @"SoqlX Rebooted";
-    } else if ([identifier isEqualToString:ShellItemRecent]) {
-        view = self.shell.recentToggle;  label = @"Query Builder";
-    } else if ([identifier isEqualToString:ShellItemDetails]) {
-        view = self.shell.detailsToggle; label = @"Details";
+    } else if ([identifier isEqualToString:ShellItemPanel]) {
+        view = self.shell.panelToggle;   label = @"Panel";
     } else if ([identifier isEqualToString:ShellItemOrgChip]) {
         view = self.shell.orgChip;       label = @"Org";
     } else {
@@ -1361,6 +1364,11 @@ static NSString *const ShellItemOrgChip = @"sx.orgchip";
     if (builder && builderWasHidden) [self.queryBuilder reload];
     self.shell.inspectorTitle.stringValue = details ? (detailsController.title ?: @"Details")
                                           : builder ? @"Query Builder" : @"";
+    if (details || builder) {
+        NSInteger tab = details ? 1 : 0;
+        self.shell.inspectorTabs.selectedSegment = tab;
+        [[NSUserDefaults standardUserDefaults] setInteger:tab forKey:kInspectorTabDefault];
+    }
     [self.shell setInspectorVisible:(details || builder) animated:YES];
     [self updatePanelToggles];
 }
@@ -1390,12 +1398,27 @@ static NSString *const ShellItemOrgChip = @"sx.orgchip";
 
 - (void)updatePanelToggles {
     if (self.shell == nil) return;
-    BOOL details = detailsController.windowVisible;
-    BOOL recent = queryListController.windowVisible;
-    self.shell.detailsToggle.contentTintColor = details ? [SXTokens accentInk] : [SXTokens inkMuted];
-    self.shell.recentToggle.contentTintColor = recent ? [SXTokens accentInk] : [SXTokens inkMuted];
-    self.shell.detailsToggle.state = details ? NSControlStateValueOn : NSControlStateValueOff;
-    self.shell.recentToggle.state = recent ? NSControlStateValueOn : NSControlStateValueOff;
+    BOOL open = detailsController.windowVisible || queryListController.windowVisible;
+    self.shell.panelToggle.contentTintColor = open ? [SXTokens accentInk] : [SXTokens inkMuted];
+    self.shell.panelToggle.state = open ? NSControlStateValueOn : NSControlStateValueOff;
+}
+
+// The title bar's panel button: closes the right panel, or reopens it on the last tab used.
+- (void)togglePanel:(id)sender {
+    if (detailsController.windowVisible || queryListController.windowVisible) {
+        detailsController.windowVisible = NO;
+        queryListController.windowVisible = NO;
+        return;
+    }
+    NSInteger tab = [[NSUserDefaults standardUserDefaults] integerForKey:kInspectorTabDefault];
+    if (tab == 1) detailsController.windowVisible = YES;
+    else queryListController.windowVisible = YES;
+}
+
+// The tabs at the top of the panel: 0 Query Builder, 1 Details (the observer keeps one at a time).
+- (void)inspectorTabChanged:(NSSegmentedControl *)sender {
+    if (sender.selectedSegment == 1) detailsController.windowVisible = YES;
+    else queryListController.windowVisible = YES;
 }
 
 - (void)loadOrgInfo {

@@ -81,11 +81,16 @@ static const CGFloat kMarkSize = 10.0;
     return @{ NSFontAttributeName: [SXTokens caption], NSForegroundColorAttributeName: [SXTokens inkMuted] };
 }
 
+// "Trial – Russell's Sandbox": an en dash between the kind word and the org's label.
+-(NSString *)dashedLabel {
+    return [@"\u2013 " stringByAppendingString:self.label ?: @""];
+}
+
 -(NSSize)intrinsicContentSize {
     NSSize kindSize = [SXOrgKindWord(self.kind) sizeWithAttributes:[self kindAttributes]];
     CGFloat w = SXSpace2 + kMarkSize + SXSpace1 + ceil(kindSize.width);
     if (self.label.length) {
-        NSSize labelSize = [self.label sizeWithAttributes:[self labelAttributes]];
+        NSSize labelSize = [[self dashedLabel] sizeWithAttributes:[self labelAttributes]];
         w += SXSpace1 + ceil(labelSize.width);
     }
     if (self.color) {
@@ -173,8 +178,9 @@ static const CGFloat kMarkSize = 10.0;
     if (self.label.length) {
         x += SXSpace1;
         NSDictionary *labelAttrs = [self labelAttributes];
-        NSSize labelSize = [self.label sizeWithAttributes:labelAttrs];
-        [self.label drawAtPoint:NSMakePoint(x, midY - labelSize.height / 2.0) withAttributes:labelAttrs];
+        NSString *text = [self dashedLabel];
+        NSSize labelSize = [text sizeWithAttributes:labelAttrs];
+        [text drawAtPoint:NSMakePoint(x, midY - labelSize.height / 2.0) withAttributes:labelAttrs];
         x += ceil(labelSize.width);
     }
 

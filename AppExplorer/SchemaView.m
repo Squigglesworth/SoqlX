@@ -294,60 +294,48 @@
     if (box == centralBox) [self scrollRectToVisible:NSInsetRect(centralBox.titleRect, -8, -8)];
 }
 
-typedef enum ArcPositionStyle {
-    leftHandSide,
-    rightHandSide
-} ArcPositionStyle;
+// Straight columns: the objects the main one looks up to on the left, the ones that look up to it
+// on the right, each column centred on the main object. The gap leaves room for the edges.
+static const CGFloat kColumnGap = 140.0;
+static const CGFloat kRowGap = 12.0;
+static const CGFloat kCanvasMargin = 24.0;
 
-static const float minSpacerSize = 5.0f;
-
-- (void)getHeightOfboxes:(NSArray *)boxes totalHeight:(float *)totalHeight heightWithSpacers:(float *)withSpacers {
-    float height = 0;
-    for (SObjectBox *box in boxes) {
-        height += [box size].height;
-    }
-    *totalHeight = height;
-    *withSpacers = height + (minSpacerSize * (boxes.count+2)) + 75; 
+- (CGFloat)stackHeightOf:(NSArray<SObjectBox *> *)boxes {
+    CGFloat h = 0;
+    for (SObjectBox *b in boxes) h += b.size.height;
+    if (boxes.count > 1) h += kRowGap * (boxes.count - 1);
+    return h;
 }
 
-- (float)layoutBoxesOnArc:(NSArray *)boxes position:(ArcPositionStyle)positionStyle {
-    float totalSize, totalSizeWithSpacers;
-    [self getHeightOfboxes:boxes totalHeight:&totalSize heightWithSpacers:&totalSizeWithSpacers];
-    NSSize visibleSize = self.superview.frame.size;
-    if (totalSizeWithSpacers >= visibleSize.height) {
-        visibleSize.height = totalSizeWithSpacers;
-    } 
-    NSRect bounds = self.bounds;
-    bounds.size.height = visibleSize.height;
-    float arcStartX = NSMidX(bounds) /2 * (positionStyle == leftHandSide ? 1 : 3);
-    float arcOuterX = NSMidX(bounds) /6 * (positionStyle == leftHandSide ? 1 : 11);
-    float spacerSize = MAX(minSpacerSize, (bounds.size.height - totalSize) / (1+[boxes count]));
-    NSPoint startingPos = NSMakePoint(arcStartX, spacerSize);
-    NSBezierPath *path = [NSBezierPath bezierPath];
-    [path moveToPoint:startingPos];
-    NSPoint controlPoint = NSMakePoint(arcOuterX, NSMidY(bounds));
-    [path curveToPoint:NSMakePoint(arcStartX, bounds.size.height - spacerSize) controlPoint1:controlPoint controlPoint2:controlPoint];
-    NSBezierPath *flatPath = path.bezierPathByFlatteningPath;
-    for (SObjectBox *box in boxes) {
-        NSSize boxSize = [box size];
-        box.origin = NSMakePoint(startingPos.x - (boxSize.width/2), startingPos.y);
-        startingPos.y += boxSize.height + spacerSize; 
-        startingPos.x = [flatPath xIntersectionForY:startingPos.y+(boxSize.height/2)];
+- (CGFloat)widestOf:(NSArray<SObjectBox *> *)boxes {
+    CGFloat w = 0;
+    for (SObjectBox *b in boxes) w = MAX(w, b.size.width);
+    return w;
+}
+
+- (void)stackBoxes:(NSArray<SObjectBox *> *)boxes atX:(CGFloat)x centredOnY:(CGFloat)cy {
+    CGFloat top = round(cy + [self stackHeightOf:boxes] / 2);
+    for (SObjectBox *b in boxes) {
+        top -= b.size.height;
+        b.origin = NSMakePoint(round(x), top);
+        top -= kRowGap;
     }
-    return visibleSize.height;
 }
 
 - (void)layoutBoxes {
     NSSize cb = [centralBox size];
-    NSSize visibleSize = self.superview.frame.size;
-    if (cb.height + (minSpacerSize*2) > visibleSize.height) {
-        visibleSize.height = cb.height + (minSpacerSize*2);
-    } 
-    visibleSize.height = MAX(visibleSize.height, [self layoutBoxesOnArc:foreignKeys position:leftHandSide]);
-    visibleSize.height = MAX(visibleSize.height, [self layoutBoxesOnArc:children position:rightHandSide]);
-    [self setFrameSize:visibleSize];
-    NSRect bounds = self.bounds;
-    centralBox.origin = NSMakePoint(NSMidX(bounds) - (cb.width/2), NSMidY(bounds) - (cb.height/2));
+    CGFloat leftW = [self widestOf:foreignKeys], rightW = [self widestOf:children];
+    CGFloat leftH = [self stackHeightOf:foreignKeys], rightH = [self stackHeightOf:children];
+    NSSize visible = self.superview.frame.size;
+    CGFloat contentW = kCanvasMargin * 2 + cb.width
+        + (foreignKeys.count ? kColumnGap + leftW : 0) + (children.count ? kColumnGap + rightW : 0);
+    CGFloat contentH = kCanvasMargin * 2 + MAX(cb.height, MAX(leftH, rightH));
+    NSSize canvas = NSMakeSize(MAX(visible.width, contentW), MAX(visible.height, contentH));
+    [self setFrameSize:canvas];
+    CGFloat cx = round(canvas.width / 2), cy = round(canvas.height / 2);
+    centralBox.origin = NSMakePoint(round(cx - cb.width / 2), round(cy - cb.height / 2));
+    [self stackBoxes:foreignKeys atX:NSMinX(centralBox.bounds) - kColumnGap - leftW centredOnY:cy];
+    [self stackBoxes:children atX:NSMaxX(centralBox.bounds) + kColumnGap centredOnY:cy];
     [self scheduleFieldToolTipUpdate];
     [self setNeedsDisplay:YES];
 }
@@ -482,6 +470,8 @@ static const float minSpacerSize = 5.0f;
     [self equalizeBoxWidths];
     [self layoutBoxes];
     [self fitFrameToBoxes];
+    // A long column makes the canvas tall; start with the main object in view.
+    [self scrollRectToVisible:NSInsetRect(centralBox.titleRect, -24, -24)];
 }
 
 - (void)setCentralSObject:(ZKDescribeSObject *)s {

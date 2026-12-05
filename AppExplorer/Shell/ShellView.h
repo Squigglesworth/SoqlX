@@ -38,8 +38,9 @@ NS_ASSUME_NONNULL_BEGIN
 
 // Views for the window toolbar (not subviews of the shell).
 @property (readonly, strong) NSTextField *productLabel;  // "SoqlX Rebooted"
-@property (readonly, strong) NSButton *recentToggle;     // template "history" icon + "Recent"
-@property (readonly, strong) NSButton *detailsToggle;    // template "panel-right" icon + "Details"
+@property (readonly, strong) NSButton *panelToggle;      // title bar, far right: shows or hides the right panel
+// Tabs at the top of the right panel: segment 0 Query Builder, segment 1 Details.
+@property (readonly, strong) NSSegmentedControl *inspectorTabs;
 @property (readonly, strong) OrgChipView *orgChip;
 
 @property (readonly, strong) NavRailView *rail;

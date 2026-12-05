@@ -23,7 +23,7 @@
 #import "DesignTokens.h"
 
 static const CGFloat kRailWidth = 64.0;
-static const CGFloat kInspectorHeaderHeight = 28.0;
+static const CGFloat kInspectorHeaderHeight = 40.0;
 static const CGFloat kStatusBarHeight = 28.0;   // matches the nib's bottom status strip
 static NSString *const kInspectorWidthDefault = @"InspectorWidth";
 static const CGFloat kInspectorMinWidth = 260.0;
@@ -73,8 +73,8 @@ static const CGFloat kWorkAreaMinWidth = 420.0;
 
 @interface ShellView ()
 @property (strong) NSTextField *productLabel;
-@property (strong) NSButton *recentToggle;
-@property (strong) NSButton *detailsToggle;
+@property (strong) NSButton *panelToggle;
+@property (strong) NSSegmentedControl *inspectorTabs;
 @property (strong) OrgChipView *orgChip;
 @property (strong) NavRailView *rail;
 @property (strong) NSView *inspectorContainer;
@@ -121,8 +121,10 @@ static const CGFloat kWorkAreaMinWidth = 420.0;
     _productLabel.font = [SXTokens bodyStrong];
     _productLabel.textColor = [SXTokens ink];
     [_productLabel sizeToFit];
-    _recentToggle = [self toolbarButtonWithTitle:@"Query Builder" imageName:@"list.bullet.rectangle"];
-    _detailsToggle = [self toolbarButtonWithTitle:@"Details" imageName:@"icon.panel-right"];
+    _panelToggle = [self toolbarButtonWithTitle:@"" imageName:@"icon.panel-right"];
+    _panelToggle.imagePosition = NSImageOnly;
+    _panelToggle.toolTip = @"Show or hide the Query Builder and Details panel";
+    [_panelToggle sizeToFit];
     _orgChip = [[OrgChipView alloc] initWithFrame:NSMakeRect(0, 0, 120, SXControlSM)];
     _orgChip.translatesAutoresizingMaskIntoConstraints = YES;   // sized by the toolbar from intrinsicContentSize
 
@@ -157,7 +159,13 @@ static const CGFloat kWorkAreaMinWidth = 420.0;
     _inspectorTitle.textColor = [SXTokens ink];
     _inspectorTitle.lineBreakMode = NSLineBreakByTruncatingTail;
     [_inspectorTitle setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
-    [header addSubview:_inspectorTitle];
+    // The title label stays for callers that set it, but the header shows the tabs.
+    _inspectorTabs = [NSSegmentedControl segmentedControlWithLabels:@[@"Query Builder", @"Details"]
+                                                       trackingMode:NSSegmentSwitchTrackingSelectOne target:nil action:nil];
+    _inspectorTabs.translatesAutoresizingMaskIntoConstraints = NO;
+    _inspectorTabs.segmentDistribution = NSSegmentDistributionFillEqually;
+    _inspectorTabs.font = [SXTokens body];
+    [header addSubview:_inspectorTabs];
 
     _inspectorContainer = [[NSView alloc] initWithFrame:NSZeroRect];
     _inspectorContainer.translatesAutoresizingMaskIntoConstraints = NO;
@@ -197,9 +205,9 @@ static const CGFloat kWorkAreaMinWidth = 420.0;
         [header.trailingAnchor constraintEqualToAnchor:inner.trailingAnchor],
         [header.heightAnchor constraintEqualToConstant:kInspectorHeaderHeight],
 
-        [_inspectorTitle.leadingAnchor constraintEqualToAnchor:header.leadingAnchor constant:SXSpace3],
-        [_inspectorTitle.trailingAnchor constraintLessThanOrEqualToAnchor:header.trailingAnchor constant:-SXSpace3],
-        [_inspectorTitle.centerYAnchor constraintEqualToAnchor:header.centerYAnchor],
+        [_inspectorTabs.leadingAnchor constraintEqualToAnchor:header.leadingAnchor constant:SXSpace3],
+        [_inspectorTabs.trailingAnchor constraintEqualToAnchor:header.trailingAnchor constant:-SXSpace3],
+        [_inspectorTabs.centerYAnchor constraintEqualToAnchor:header.centerYAnchor],
 
         [_inspectorContainer.topAnchor constraintEqualToAnchor:header.bottomAnchor],
         [_inspectorContainer.leadingAnchor constraintEqualToAnchor:inner.leadingAnchor],
