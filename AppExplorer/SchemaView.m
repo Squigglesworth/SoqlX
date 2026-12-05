@@ -26,7 +26,6 @@
 #import "WeightedSObject.h"
 #import <ZKSforce/ZKChildRelationship.h>
 #import <ZKSforce/ZKDescribeSObject.h>
-#import "RRGlossCausticShader.h"
 #import "ZKDescribe_Reporting.h"
 #import "DescribeExtras.h"
 #import "DesignTokens.h"
@@ -80,7 +79,11 @@
     NSPrintOperation *pop = [NSPrintOperation printOperationWithView:self];
     pop.printInfo.verticalPagination = NSFitPagination;
     pop.printInfo.horizontalPagination = NSFitPagination;
+    // Print in the light appearance so the tokens give dark text on light boxes, whatever the screen uses.
+    NSAppearance *saved = self.appearance;
+    self.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
     [pop runOperation];
+    self.appearance = saved;
     self.isPrinting = NO;
 }
 
@@ -164,14 +167,21 @@
     if (self.isPrinting) return;
     [[SXTokens ground] setFill];
     NSRectFill(rect);
-    static const CGFloat grid = 16.0, dot = 1.5;
+    static const CGFloat grid = 16.0, dot = 2.0;
     [[SXTokens line] setFill];
     CGFloat x0 = floor(NSMinX(rect) / grid) * grid, y0 = floor(NSMinY(rect) / grid) * grid;
+    NSInteger perRow = (NSInteger)ceil((NSMaxX(rect) - x0) / grid) + 1;
+    NSRect *dots = malloc(sizeof(NSRect) * (size_t)MAX(perRow, 1));
+    if (dots == NULL) return;
+    // One fill call per row; whole-point dots stay crisp.
     for (CGFloat y = y0; y <= NSMaxY(rect); y += grid) {
-        for (CGFloat x = x0; x <= NSMaxX(rect); x += grid) {
-            NSRectFill(NSMakeRect(x - dot / 2, y - dot / 2, dot, dot));
+        NSInteger n = 0;
+        for (CGFloat x = x0; x <= NSMaxX(rect) && n < perRow; x += grid) {
+            dots[n++] = NSMakeRect(x - dot / 2, y - dot / 2, dot, dot);
         }
+        NSRectFillList(dots, n);
     }
+    free(dots);
 }
 
 // Before an object is chosen: a quiet title and one sentence, centred on the canvas.
@@ -185,7 +195,7 @@
     NSString *title = @"Pick an object";
     NSString *body = @"Select an object in the sidebar to see the objects it looks up to and the ones that look up to it.";
     NSRect b = self.visibleRect;
-    CGFloat w = MIN(420, NSWidth(b) - 32);
+    CGFloat w = MAX(120, MIN(420, NSWidth(b) - 32));
     NSRect bodyBounds = [body boundingRectWithSize:NSMakeSize(w, 200) options:NSStringDrawingUsesLineFragmentOrigin attributes:bodyAttrs];
     NSSize titleSize = [title sizeWithAttributes:titleAttrs];
     CGFloat total = titleSize.height + 8 + NSHeight(bodyBounds);

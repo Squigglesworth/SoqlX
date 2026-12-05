@@ -173,7 +173,7 @@ static const float titleIconGap  = 6.0f;
 }
 
 - (void)setOrigin:(NSPoint)point {
-    origin = point;
+    origin = NSMakePoint(round(point.x), round(point.y));
     [self resetTrackingRect];
     [self positionPlusMinusWidgets];
     [view setNeedsDisplay:YES];
@@ -251,24 +251,28 @@ static const float titleIconGap  = 6.0f;
     NSMutableDictionary *positions = [NSMutableDictionary dictionary];
     NSSize titleTextSz = [[self title] sizeWithAttributes:titleAttributes];
     NSSize titleIconSz = [iconProvider iconForType:sobject.name].size;
-    float iconPlusGap = titleIconSz.width > 0 ? titleIconSz.width + titleIconGap : 0;
-    // Title, icon and room for the + and - at the right of the title bar.
-    float newWidth = MAX(minimumWidth, titleTextSz.width + iconPlusGap + borderWidth*6 + plusMinusSize*2 + 2);
-    // borderWidth 3 in use, 2 for padding between edges
-    float newHeight = borderWidth*2;
+    // The icon always draws at 16pt (drawBoxAndTitle), whatever the image's own size.
+    float iconPlusGap = titleIconSz.width > 0 ? 16 + titleIconGap : 0;
+    // Same parts as drawBoxAndTitle: inset, icon, title, a 4pt gap, the - and +, inset.
+    float newWidth = MAX(minimumWidth, borderWidth*3 + iconPlusGap + ceil(titleTextSz.width) + 1 + 4 + plusMinusSize*2 + 2 + borderWidth*3);
+    // Title-only boxes are all title bar; boxes with fields get 4pt below the last field.
+    float newHeight = fieldsToDisplay.count ? borderWidth*2 : 0;
     for (ZKDescribeField *field in fieldsToDisplay) {
         NSSize fieldSz = [field.name sizeWithAttributes:fieldAttributes];
-        newWidth = MAX(newWidth, fieldSz.width + borderWidth*4);
-        NSRect fieldRect = NSMakeRect(borderWidth*2, newHeight, fieldSz.width, fieldSz.height);
+        newWidth = MAX(newWidth, fieldSz.width + borderWidth*6);
+        NSRect fieldRect = NSMakeRect(borderWidth*3, newHeight, fieldSz.width, fieldSz.height);
         positions[field.name] = [NSValue valueWithRect:fieldRect];
         newHeight += fieldSz.height;
     }
+    if (fieldsToDisplay.count) newHeight += borderWidth*2;   // a 4pt gap under the title bar's hairline
     newHeight += titleTextSz.height + borderWidth *6;   // the title bar: text plus 6pt above and below
+    newWidth = ceil(newWidth);
+    newHeight = ceil(newHeight);
     naturalWidth = newWidth;
     newWidth = MAX(newWidth, self.sharedWidth);
-    // recalc frame posn, leaving it centered where it used to be.
-    origin.x -= (newWidth - size.width) /2;
-    origin.y -= (newHeight - size.height) /2;
+    // recalc frame posn, leaving it centered where it used to be (on whole points, so lines stay sharp).
+    origin.x = round(origin.x - (newWidth - size.width) /2);
+    origin.y = round(origin.y - (newHeight - size.height) /2);
     size.width = newWidth;
     size.height = newHeight;
     fieldRects = positions;
@@ -368,7 +372,7 @@ static const float titleIconGap  = 6.0f;
     }
     NSString *title = [self title];
     NSSize titleSize = [title sizeWithAttributes:titleAttributes];
-    CGFloat maxTitleWidth = NSMaxX(boxRect) - x - (plusMinusSize * 2 + borderWidth * 4 + 2);
+    CGFloat maxTitleWidth = NSMaxX(boxRect) - x - (4 + plusMinusSize * 2 + 2 + borderWidth * 3);
     NSRect titleRect = NSMakeRect(x, round(NSMidY(head) - titleSize.height / 2), MAX(0, MIN(titleSize.width + 1, maxTitleWidth)), titleSize.height);
     [title drawInRect:titleRect withAttributes:titleAttributes];
 }
@@ -399,7 +403,8 @@ static const float titleIconGap  = 6.0f;
     if (highlight == newValue) return;
     highlight = newValue;
     [self updateColors];
-    [view setNeedsDisplayInRect:[self bounds]];
+    // The box's edges run across the canvas and change colour with it.
+    [view setNeedsDisplay:YES];
 }
 
 -(void)setTrackingRect {
@@ -417,16 +422,17 @@ static const float titleIconGap  = 6.0f;
 }
 
 -(void)mouseUp:(NSEvent *)event {
-    if ([plusWidget state] == pmDown)
+    if (plusWidget.visible && [plusWidget state] == pmDown)
         [plusWidget mouseUp:event];
-    else if ([minusWidget state] == pmDown)
+    else if (minusWidget.visible && [minusWidget state] == pmDown)
         [minusWidget mouseUp:event];
 }
 
 -(void)mouseDown:(NSEvent *)event {
-    if ([plusWidget state] == pmInside)
+    // Hidden controls still sit in the title bar; only visible ones take the press.
+    if (plusWidget.visible && [plusWidget state] == pmInside)
         [plusWidget mouseDown:event];
-    else if ([minusWidget state] == pmInside)
+    else if (minusWidget.visible && [minusWidget state] == pmInside)
         [minusWidget mouseDown:event];
     else if (event.clickCount == 2)
         [view setCentralSObject:sobject withRipplePoint:[self centerPoint]];
