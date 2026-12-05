@@ -42,27 +42,6 @@
 @end
 
 
-@interface NSBezierPath (Intersections)
-- (float)xIntersectionForY:(float)y;
-@end
-
-@implementation NSBezierPath (Intersections)
-- (float)xIntersectionForY:(float)y {
-    NSPoint point[3];
-    NSPoint startPos;
-    [self elementAtIndex:0 associatedPoints:point];
-    startPos = point[0];
-    int idx;
-    for (idx = 1; idx < self.elementCount; idx++) {
-        [self elementAtIndex:idx associatedPoints:point];
-        if ((y >= startPos.y) && (y <= point[0].y)) {
-            return startPos.x + (((y - startPos.y) / (point[0].y - startPos.y)) * (point[0].x - startPos.x));
-        }
-        startPos = point[0];
-    }
-    return startPos.x;
-}
-@end
 
 
 @implementation SchemaView
@@ -269,7 +248,7 @@
 // Grows the view (and, when a box went below or left of zero, slides everything back) so every
 // box can be scrolled to.
 - (void)fitFrameToBoxes {
-    static const CGFloat margin = 12;
+    static const CGFloat margin = 24;   // same as layoutBoxes (kCanvasMargin)
     NSRect all = NSZeroRect;
     for (SObjectBox *b in [self allBoxes]) all = NSIsEmptyRect(all) ? b.bounds : NSUnionRect(all, b.bounds);
     if (NSIsEmptyRect(all)) return;
@@ -327,8 +306,9 @@ static const CGFloat kCanvasMargin = 24.0;
     CGFloat leftW = [self widestOf:foreignKeys], rightW = [self widestOf:children];
     CGFloat leftH = [self stackHeightOf:foreignKeys], rightH = [self stackHeightOf:children];
     NSSize visible = self.superview.frame.size;
-    CGFloat contentW = kCanvasMargin * 2 + cb.width
-        + (foreignKeys.count ? kColumnGap + leftW : 0) + (children.count ? kColumnGap + rightW : 0);
+    // The main box is centred, so the canvas needs room for the wider side on both sides.
+    CGFloat side = MAX(foreignKeys.count ? kColumnGap + leftW : 0, children.count ? kColumnGap + rightW : 0);
+    CGFloat contentW = kCanvasMargin * 2 + cb.width + side * 2;
     CGFloat contentH = kCanvasMargin * 2 + MAX(cb.height, MAX(leftH, rightH));
     NSSize canvas = NSMakeSize(MAX(visible.width, contentW), MAX(visible.height, contentH));
     [self setFrameSize:canvas];
@@ -470,8 +450,10 @@ static const CGFloat kCanvasMargin = 24.0;
     [self equalizeBoxWidths];
     [self layoutBoxes];
     [self fitFrameToBoxes];
-    // A long column makes the canvas tall; start with the main object in view.
-    [self scrollRectToVisible:NSInsetRect(centralBox.titleRect, -24, -24)];
+    // A long column makes the canvas tall; start with the main object centred, its title in view.
+    NSRect v = self.visibleRect;
+    [self scrollPoint:NSMakePoint(NSMidX(centralBox.bounds) - NSWidth(v) / 2,
+                                  NSMaxY(centralBox.titleRect) + kCanvasMargin - NSHeight(v))];
 }
 
 - (void)setCentralSObject:(ZKDescribeSObject *)s {

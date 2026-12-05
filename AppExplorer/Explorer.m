@@ -800,7 +800,7 @@ static NSString *KEYPATH_WINDOW_VISIBLE = @"windowVisible";
     myWindow.toolbar = toolbar;
     myWindow.toolbarStyle = NSWindowToolbarStyleUnified;
 
-    // The rail replaces the segmented view switcher; the title bar toggles replace the Details/Recent one.
+    // The rail replaces the segmented view switcher; the right panel's tabs replace the Details/Recent one.
     self.soqlSchemaApexSelector.hidden = YES;
     self.detailsRecentSelector.hidden = YES;
     // The "SObjects" column header sat under the old top content border; without that border the
@@ -1316,16 +1316,6 @@ typedef NS_ENUM(NSInteger, SidebarFilterTag) {
     [self updateOrgChip];
 }
 
-// The title bar's Query Builder and Details toggles share the right column: one or the other.
-// (observeValueForKeyPath: turns the other one off.)
-- (void)toggleRecentPanel:(id)sender {
-    queryListController.windowVisible = !queryListController.windowVisible;
-}
-
-- (void)toggleInspector:(id)sender {
-    detailsController.windowVisible = !detailsController.windowVisible;
-}
-
 // MARK:- Query Builder panel
 
 - (void)installQueryBuilder {
@@ -1364,6 +1354,8 @@ typedef NS_ENUM(NSInteger, SidebarFilterTag) {
     if (builder && builderWasHidden) [self.queryBuilder reload];
     self.shell.inspectorTitle.stringValue = details ? (detailsController.title ?: @"Details")
                                           : builder ? @"Query Builder" : @"";
+    // The record's title (e.g. "SObject : Account") shows on the Details tab's tooltip.
+    [self.shell.inspectorTabs setToolTip:(detailsController.title ?: @"Details") forSegment:1];
     if (details || builder) {
         NSInteger tab = details ? 1 : 0;
         self.shell.inspectorTabs.selectedSegment = tab;
