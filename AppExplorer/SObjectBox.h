@@ -33,6 +33,8 @@
     SObjectBoxViewMode    viewMode;
     NSDictionary         *titleAttributes;
     NSDictionary         *fieldAttributes;
+    NSDictionary         *fieldKeyAttributes;   // Id: mono semibold
+    NSDictionary         *fieldRefAttributes;   // lookups: link colour
     NSArray              *fieldsToDisplay;
     NSDictionary         *fieldRects;
     NSColor              *borderColor;

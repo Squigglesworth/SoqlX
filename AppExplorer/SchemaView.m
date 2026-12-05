@@ -29,6 +29,7 @@
 #import "RRGlossCausticShader.h"
 #import "ZKDescribe_Reporting.h"
 #import "DescribeExtras.h"
+#import "DesignTokens.h"
 
 @interface SchemaView ()
 - (NSArray *)childSObjectsSkipping:(NSArray *)toSkip;
@@ -112,21 +113,24 @@
     [children makeObjectsPerformSelector:@selector(resetTrackingRect)];
 } 
 
-- (void)drawRelationshipLine:(SObjectBox *)relBox fieldNameOnPrimarySObject:(NSString *)primaryField fieldNameOnRelatedSObject:(NSString *)secondaryField withColor:(NSColor *)aColor {
+// Edges are neutral line-strong at 1pt, master-detail at 2pt (thickness, not hue, tells them
+// apart). The edges of the box under the pointer turn accent-ink and thicken to 2pt.
+- (void)drawRelationshipLine:(SObjectBox *)relBox fieldNameOnPrimarySObject:(NSString *)primaryField fieldNameOnRelatedSObject:(NSString *)secondaryField masterDetail:(BOOL)masterDetail {
+    if (relBox == nil) return;
     NSBezierPath *path = [NSBezierPath bezierPath];
     NSRect primary   = [centralBox rectOfFieldPaddedToEdges:primaryField];
     if (NSIsEmptyRect(primary)) primary = [centralBox rectOfFieldPaddedToEdges:@"Id"];
+    if (NSIsEmptyRect(primary)) primary = centralBox.titleRect;
     NSRect secondary = [relBox rectOfFieldPaddedToEdges:secondaryField];
     if (NSIsEmptyRect(secondary)) secondary = [relBox rectOfFieldPaddedToEdges:@"Id"];
-    int offset1, offset2;
+    if (NSIsEmptyRect(secondary)) secondary = relBox.titleRect;
+    CGFloat offset1, offset2;
     NSPoint startPoint, endPoint;
     if (relBox == centralBox) {
         startPoint = NSMakePoint(NSMinX(primary), NSMidY(primary));
         endPoint = NSMakePoint(NSMinX(secondary), NSMidY(secondary));
         offset1 = -75;
         offset2 = -75;
-        // self references always use the color of the self referencing entity
-        aColor = relBox.color;
     } else if (NSMaxX(primary) < NSMinX(secondary)) {
         startPoint = NSMakePoint(NSMaxX(primary), NSMidY(primary));
         endPoint = NSMakePoint(NSMinX(secondary), NSMidY(secondary));
@@ -138,13 +142,13 @@
         offset1 = -50;
         offset2 = 50;
     }
-    //[path setLineWidth:1.0];
-    if ([relBox isHighlighted]) {
-        //[path setLineWidth:3.0];
-        [[aColor shadowWithLevel:0.3] set];
+    BOOL active = relBox != centralBox && [relBox isHighlighted];
+    if (self.isPrinting) {
+        [[NSColor darkGrayColor] setStroke];
     } else {
-        [aColor set];
+        [(active ? [SXTokens accentInk] : [SXTokens lineStrong]) setStroke];
     }
+    path.lineWidth = (active || masterDetail) ? 2.0 : 1.0;
     [path moveToPoint:startPoint];
     [path curveToPoint:endPoint controlPoint1:NSMakePoint(startPoint.x+offset1, startPoint.y) controlPoint2:NSMakePoint(endPoint.x+offset2, endPoint.y)];
     [path stroke];
@@ -155,40 +159,40 @@
     [self drawForeground:dirtyRect];
 }
 
+// The canvas is ground with a 16pt dot grid in line, anchored to the view so it scrolls with it.
 - (void)drawBackground:(NSRect)rect {
     if (self.isPrinting) return;
-    [[NSColor colorNamed:@"schema.background"] set];
+    [[SXTokens ground] setFill];
     NSRectFill(rect);
+    static const CGFloat grid = 16.0, dot = 1.5;
+    [[SXTokens line] setFill];
+    CGFloat x0 = floor(NSMinX(rect) / grid) * grid, y0 = floor(NSMinY(rect) / grid) * grid;
+    for (CGFloat y = y0; y <= NSMaxY(rect); y += grid) {
+        for (CGFloat x = x0; x <= NSMaxX(rect); x += grid) {
+            NSRectFill(NSMakeRect(x - dot / 2, y - dot / 2, dot, dot));
+        }
+    }
 }
 
+// Before an object is chosen: a quiet title and one sentence, centred on the canvas.
 -(void)drawSelectAnSObject {
-    NSRect b = self.bounds;
-    float bx = 250, by = 40;
-    NSRect box = NSMakeRect(b.origin.x + (b.size.width-bx)/2, b.origin.y+(b.size.height-by)/2 , bx, by);
-    NSString *txt= @"Please select an SObject";
-    NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect:box xRadius:10 yRadius:10];
-
-    NSGraphicsContext *nsContext = [NSGraphicsContext currentContext];
-    [nsContext saveGraphicsState];
-    [p addClip];
-    
-    RRGlossCausticShader *shader = [[RRGlossCausticShader alloc] init];
-    [shader setNoncausticColor:[NSColor colorWithCalibratedRed:0.1 green:0.1 blue:1 alpha:1]];
-    [shader update];
-    [shader drawShadingFromPoint:NSMakePoint(NSMinX(box), NSMaxY(box)) toPoint:NSMakePoint(NSMinX(box), NSMinY(box)) inContext:nsContext.graphicsPort];
-
-    [nsContext restoreGraphicsState];
-
     NSMutableParagraphStyle *st = [[NSMutableParagraphStyle alloc] init];
-    [st setParagraphStyle:[NSParagraphStyle defaultParagraphStyle]];
     st.alignment = NSTextAlignmentCenter;
-    NSDictionary *a = @{NSForegroundColorAttributeName: [NSColor whiteColor],
-        NSFontAttributeName: [NSFont boldSystemFontOfSize:14],
-        NSParagraphStyleAttributeName: st};
-    NSSize sz = [txt sizeWithAttributes:a];
-    box.origin.y = NSMidY(box) - (sz.height/2);
-    box.size.height = sz.height;
-    [txt drawInRect:box withAttributes:a];
+    NSDictionary *titleAttrs = @{ NSFontAttributeName: [SXTokens title], NSForegroundColorAttributeName: [SXTokens ink],
+                                  NSParagraphStyleAttributeName: st };
+    NSDictionary *bodyAttrs = @{ NSFontAttributeName: [SXTokens body], NSForegroundColorAttributeName: [SXTokens inkMuted],
+                                 NSParagraphStyleAttributeName: st };
+    NSString *title = @"Pick an object";
+    NSString *body = @"Select an object in the sidebar to see the objects it looks up to and the ones that look up to it.";
+    NSRect b = self.visibleRect;
+    CGFloat w = MIN(420, NSWidth(b) - 32);
+    NSRect bodyBounds = [body boundingRectWithSize:NSMakeSize(w, 200) options:NSStringDrawingUsesLineFragmentOrigin attributes:bodyAttrs];
+    NSSize titleSize = [title sizeWithAttributes:titleAttrs];
+    CGFloat total = titleSize.height + 8 + NSHeight(bodyBounds);
+    CGFloat top = NSMidY(b) + total / 2;
+    [title drawInRect:NSMakeRect(NSMidX(b) - w / 2, top - titleSize.height, w, titleSize.height) withAttributes:titleAttrs];
+    [body drawInRect:NSMakeRect(NSMidX(b) - w / 2, top - titleSize.height - 8 - ceil(NSHeight(bodyBounds)), w, ceil(NSHeight(bodyBounds)))
+      withAttributes:bodyAttrs];
 }
 
 - (void)drawForeground:(NSRect)rect {
@@ -202,13 +206,13 @@
             SObjectBox *refBox = relatedBoxes[refSObjectName];
             if ((refBox == nil) && [refSObjectName isEqualTo:centralBox.sobject.name])
                 refBox = centralBox;
-            [self drawRelationshipLine:refBox fieldNameOnPrimarySObject:field.name fieldNameOnRelatedSObject:@"Id" withColor:foreignKeyColor];
+            [self drawRelationshipLine:refBox fieldNameOnPrimarySObject:field.name fieldNameOnRelatedSObject:@"Id" masterDetail:field.cascadeDelete];
         }
     }
     for (ZKChildRelationship *cr in centralBox.sobject.childRelationships) {
         SObjectBox *refBox = relatedBoxes[cr.childSObject];
         if (refBox == nil) continue;
-        [self drawRelationshipLine:refBox fieldNameOnPrimarySObject:@"Id" fieldNameOnRelatedSObject:cr.field withColor:childRelColor];
+        [self drawRelationshipLine:refBox fieldNameOnPrimarySObject:@"Id" fieldNameOnRelatedSObject:cr.field masterDetail:cr.cascadeDelete];
     }
 
     [centralBox drawRect:rect];

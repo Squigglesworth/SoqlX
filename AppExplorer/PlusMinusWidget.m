@@ -21,6 +21,7 @@
 
 #import "PlusMinusWidget.h"
 #import "SchemaView.h"
+#import "DesignTokens.h"
 
 @interface PlusMinusWidget ()
 -(void)clearTrackingRect;
@@ -100,20 +101,23 @@
     }
 }
 
+// A small quiet button: ink-muted glyph; a raised square with a border under the pointer;
+// accent-ink glyph while pressed.
 -(void)drawRect:(NSRect)dirtyRect {
     if (!visible) return;
-    if (state != pmOutside)
-        [[NSColor blackColor] set];
-    else 
-        [[NSColor whiteColor] set];
-    NSFrameRect(rect);
-    if (state == pmDown)
-        [[NSColor blackColor] set];
-    else
-        [[NSColor whiteColor] set];
-    NSRectFill(NSInsetRect(rect,2,rect.size.height/2-1));
-    if (style == pmPlusButton) 
-        NSRectFill(NSInsetRect(rect,rect.size.width/2-1,2));
+    if (state != pmOutside) {
+        NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(rect, 0.5, 0.5) xRadius:SXRadiusXS yRadius:SXRadiusXS];
+        [[SXTokens surfaceRaised] setFill];
+        [p fill];
+        [[SXTokens lineStrong] setStroke];
+        p.lineWidth = 1.0;
+        [p stroke];
+    }
+    [(state == pmDown ? [SXTokens accentInk] : [SXTokens inkMuted]) setFill];
+    CGFloat bar = 1.5, inset = 3.0;
+    NSRectFill(NSMakeRect(NSMinX(rect) + inset, NSMidY(rect) - bar / 2, NSWidth(rect) - inset * 2, bar));
+    if (style == pmPlusButton)
+        NSRectFill(NSMakeRect(NSMidX(rect) - bar / 2, NSMinY(rect) + inset, bar, NSHeight(rect) - inset * 2));
 }
 
 

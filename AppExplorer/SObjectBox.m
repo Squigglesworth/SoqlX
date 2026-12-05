@@ -24,12 +24,12 @@
 #import <ZKSforce/ZKDescribeSObject.h>
 #import "FieldImportance.h"
 #import "PlusMinusWidget.h"
+#import "DesignTokens.h"
 
 static const float minimumWidth = 100.0;
 static const float borderWidth = 2.0;
-static const float radius = 8.0;
-static const float gradientAngle = 235.0;
-static const float plusMinusSize = 10.0;
+static const float radius = 6.0;   // SXRadiusMD
+static const float plusMinusSize = 12.0;
 static const float titleIconGap  = 6.0f;
 
 @interface SObjectBox ()
@@ -61,13 +61,19 @@ static const float titleIconGap  = 6.0f;
     [paragraphStyle setParagraphStyle:[NSParagraphStyle defaultParagraphStyle]];
     paragraphStyle.alignment = NSTextAlignmentLeft;
     paragraphStyle.lineBreakMode = NSLineBreakByTruncatingTail;
-    float fieldFontSize = ([NSFont systemFontSizeForControlSize:NSControlSizeSmall] + [NSFont systemFontSizeForControlSize:NSControlSizeMini]) / 2;
-    fieldAttributes = @{ NSFontAttributeName:               [NSFont messageFontOfSize:fieldFontSize],
-                         NSForegroundColorAttributeName:    [NSColor blackColor],
-                         NSParagraphStyleAttributeName:     paragraphStyle};
-    
-    titleAttributes = @{ NSFontAttributeName:            [NSFont boldSystemFontOfSize:[NSFont systemFontSizeForControlSize:NSControlSizeSmall]],
-                         NSForegroundColorAttributeName: [NSColor whiteColor],
+    // Fields in the mono data face, the title in semibold sans, both in ink; dynamic colours
+    // resolve for the view's appearance when drawn.
+    fieldAttributes = @{ NSFontAttributeName:            [SXTokens data],
+                         NSForegroundColorAttributeName: [SXTokens ink],
+                         NSParagraphStyleAttributeName:  paragraphStyle};
+    fieldKeyAttributes = @{ NSFontAttributeName:            [SXTokens dataStrong],
+                            NSForegroundColorAttributeName: [SXTokens ink],
+                            NSParagraphStyleAttributeName:  paragraphStyle};
+    fieldRefAttributes = @{ NSFontAttributeName:            [SXTokens data],
+                            NSForegroundColorAttributeName: [SXTokens link],
+                            NSParagraphStyleAttributeName:  paragraphStyle};
+    titleAttributes = @{ NSFontAttributeName:            [SXTokens sans:13 weight:600],
+                         NSForegroundColorAttributeName: [SXTokens ink],
                          NSParagraphStyleAttributeName:  paragraphStyle};
     highlight = NO;
     NSPoint ppos = [self positionForPlusWidget];
@@ -220,18 +226,19 @@ static const float titleIconGap  = 6.0f;
 
 -(NSRect)titleRect {
     NSRect b = [self bounds];
-    float th = [self titleHeight] + borderWidth * 2;
+    float th = [self titleHeight] + borderWidth * 6;
     return NSMakeRect(b.origin.x, NSMaxY(b) - th, b.size.width, th);
 }
 
 -(NSPoint)positionForMinusWidget {
     NSPoint plus = [self positionForPlusWidget];
-    return NSMakePoint(plus.x - plusMinusSize, plus.y);
+    return NSMakePoint(plus.x - plusMinusSize - 2, plus.y);
 }
 
+// Both controls sit at the right of the title bar, centred in it.
 -(NSPoint)positionForPlusWidget {
-    NSRect frame = [self bounds];
-    return NSMakePoint(NSMaxX(frame) - plusMinusSize - borderWidth*2, NSMaxY(frame) - [self titleHeight] - plusMinusSize - borderWidth*5);
+    NSRect head = [self titleRect];
+    return NSMakePoint(NSMaxX(head) - plusMinusSize - borderWidth*3, round(NSMidY(head) - plusMinusSize/2));
 }
 
 -(void)positionPlusMinusWidgets {
@@ -245,7 +252,8 @@ static const float titleIconGap  = 6.0f;
     NSSize titleTextSz = [[self title] sizeWithAttributes:titleAttributes];
     NSSize titleIconSz = [iconProvider iconForType:sobject.name].size;
     float iconPlusGap = titleIconSz.width > 0 ? titleIconSz.width + titleIconGap : 0;
-    float newWidth = MAX(minimumWidth, titleTextSz.width + iconPlusGap + borderWidth*3);
+    // Title, icon and room for the + and - at the right of the title bar.
+    float newWidth = MAX(minimumWidth, titleTextSz.width + iconPlusGap + borderWidth*6 + plusMinusSize*2 + 2);
     // borderWidth 3 in use, 2 for padding between edges
     float newHeight = borderWidth*2;
     for (ZKDescribeField *field in fieldsToDisplay) {
@@ -255,7 +263,7 @@ static const float titleIconGap  = 6.0f;
         positions[field.name] = [NSValue valueWithRect:fieldRect];
         newHeight += fieldSz.height;
     }
-    newHeight += titleTextSz.height + borderWidth *4;
+    newHeight += titleTextSz.height + borderWidth *6;   // the title bar: text plus 6pt above and below
     naturalWidth = newWidth;
     newWidth = MAX(newWidth, self.sharedWidth);
     // recalc frame posn, leaving it centered where it used to be.
@@ -290,8 +298,12 @@ static const float titleIconGap  = 6.0f;
 }
 
 -(void)drawFieldsToDisplay:(NSRect)rect {
-    for (ZKDescribeField *field in fieldsToDisplay) 
-        [field.name drawInRect:[self rectToDrawField:field.name] withAttributes:fieldAttributes];
+    for (ZKDescribeField *field in fieldsToDisplay) {
+        NSDictionary *a = [field.name isEqualToString:@"Id"] ? fieldKeyAttributes
+                        : [field.type isEqualToString:@"reference"] ? fieldRefAttributes
+                        : fieldAttributes;
+        [field.name drawInRect:[self rectToDrawField:field.name] withAttributes:a];
+    }
 }
 
 - (NSBezierPath *)titlePathWithinRect:(NSRect)rect cornerRadius:(float)cRadius titleRect:(NSRect)titleRect {
@@ -316,53 +328,49 @@ static const float titleIconGap  = 6.0f;
     return path;
 }
 
+// Design system node: surface fill, 1pt line-strong border, SXRadiusMD corners, a title bar with
+// a hairline under it. The main (focus) object has an accent-ink border and an accent-soft title
+// bar; the box under the pointer gets the accent-ink border too.
 -(void)drawBoxAndTitle:(NSRect)rect {
-    // Construct rounded rect path
     NSRect boxRect = [self bounds];
-    NSRect bgRect = NSInsetRect(boxRect, borderWidth / 2.0, borderWidth / 2.0);
-    bgRect = NSIntegralRect(bgRect);
-    bgRect.origin.x += 0.5;
-    bgRect.origin.y += 0.5;
-
+    NSRect bgRect = NSInsetRect(NSIntegralRect(boxRect), 0.5, 0.5);
     NSBezierPath *bgPath = [NSBezierPath bezierPathWithRoundedRect:bgRect xRadius:radius yRadius:radius];
-    
-    // Draw gradient background
-    NSGraphicsContext *nsContext = [NSGraphicsContext currentContext];
-    [nsContext saveGraphicsState];
-    [bgPath addClip];
-    NSGradient *gradient = [[NSGradient alloc] initWithStartingColor:gradientStartColor endingColor:gradientEndColor];
-    NSRect gradientRect = bgPath.bounds;
-    [gradient drawInRect:gradientRect angle:gradientAngle];
-    [nsContext restoreGraphicsState];
-    
-    // Create drawing rectangle for title
+    BOOL focus = (view.centralBox == self);
+
+    [[SXTokens surface] setFill];
+    [bgPath fill];
+
+    NSRect head = [self titleRect];
+    if (focus) {
+        NSGraphicsContext *ctx = [NSGraphicsContext currentContext];
+        [ctx saveGraphicsState];
+        [bgPath addClip];
+        [[SXTokens accentSoft] setFill];
+        NSRectFill(head);
+        [ctx restoreGraphicsState];
+    }
+    if (fieldsToDisplay.count > 0) {
+        [[SXTokens line] setFill];
+        NSRectFill(NSMakeRect(NSMinX(bgRect), NSMinY(head), NSWidth(bgRect), 1.0));
+    }
+    bgPath.lineWidth = 1.0;
+    [((focus || highlight) ? [SXTokens accentInk] : [SXTokens lineStrong]) setStroke];
+    [bgPath stroke];
+
+    // Icon (16pt) then the title, both centred in the title bar.
     NSImage *titleIcon = [iconProvider iconForType:sobject.name];
-    NSSize titleIconSize = titleIcon.size;
-    float iconOffset = titleIcon == nil ? 0 : titleIconSize.width + titleIconGap;
-    float titleHInset = borderWidth * 2;
-    float titleVInset = borderWidth;
+    static const CGFloat iconSize = 16.0;
+    CGFloat x = NSMinX(boxRect) + borderWidth * 3;
+    if (titleIcon != nil) {
+        NSRect iconRect = NSMakeRect(x, round(NSMidY(head) - iconSize / 2), iconSize, iconSize);
+        [titleIcon drawInRect:iconRect fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1.0 respectFlipped:YES hints:nil];
+        x += iconSize + titleIconGap;
+    }
     NSString *title = [self title];
     NSSize titleSize = [title sizeWithAttributes:titleAttributes];
-    NSRect titleRect = NSMakeRect(boxRect.origin.x + titleHInset + iconOffset,
-                                  boxRect.origin.y + boxRect.size.height - titleSize.height - (titleVInset * 2.0), 
-                                  titleSize.width + borderWidth, 
-                                  titleSize.height);
-    titleRect.size.width = MIN(titleRect.size.width, boxRect.size.width - (2.0 * titleHInset));
-    [borderColor set];
-    // Draw title background
-    [[self titlePathWithinRect:bgRect cornerRadius:radius titleRect:titleRect] fill];
-    // Draw rounded rect around entire box
-    bgPath.lineWidth = borderWidth;
-    [bgPath stroke];
-    // Draw title text
+    CGFloat maxTitleWidth = NSMaxX(boxRect) - x - (plusMinusSize * 2 + borderWidth * 4 + 2);
+    NSRect titleRect = NSMakeRect(x, round(NSMidY(head) - titleSize.height / 2), MAX(0, MIN(titleSize.width + 1, maxTitleWidth)), titleSize.height);
     [title drawInRect:titleRect withAttributes:titleAttributes];
-    // Draw title icon if we have one
-    if (titleIcon != nil) {
-        NSRect iconRect = titleRect;
-        iconRect.origin.x -= iconOffset;
-        iconRect.size.width = titleIconSize.width;
-        [titleIcon drawInRect:iconRect fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1.0 respectFlipped:YES hints:nil];
-    }
 }
 
 - (void)drawRect:(NSRect)dirtyRect {
